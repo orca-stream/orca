@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +11,7 @@ import {
   HlsCopier,
   localMediaPlaylist,
   parseAttributes,
+  repairWebVtt,
 } from "../src/infrastructure/download/hls-copier.ts";
 
 const CDN = "https://cdn.example/hls";
@@ -266,6 +268,137 @@ describe("WebVTT alignment", () => {
   });
 });
 
+describe("WebVTT repair", () => {
+  // Shaped like a real track converted from ASS: a sign's lines split by a blank line, which left
+  // its last two lines in a block of their own, and ffmpeg dropped every cue after it.
+  const cut = [
+    "WEBVTT",
+    "X-TIMESTAMP-MAP=MPEGTS:126000,LOCAL:00:00:00.000",
+    "",
+    "05:57.210 --> 05:59.960",
+    "<i>Or… um…?</i>",
+    "",
+    "06:03.670 --> 06:05.510",
+    "<b>m 0 0 l 100 0 100 100 0 100</b>",
+    "",
+    "06:03.670 --> 06:05.510",
+    "<b></b>Message\\h\\h\\h\\h\\hNow",
+    "",
+    "",
+    "Sora",
+    "I'm off to Lisbon",
+    "",
+    "06:04.300 --> 06:05.510",
+    "<i>To Lisbon!</i>",
+    "",
+    "06:14.440 --> 06:17.220",
+    "Looks like you two get along.",
+    "",
+  ].join("\n");
+
+  it("puts the lines a blank line cut off back into their cue, and drops what ASS leaves behind", () => {
+    expect(repairWebVtt(cut)).toBe(
+      [
+        "WEBVTT",
+        "X-TIMESTAMP-MAP=MPEGTS:126000,LOCAL:00:00:00.000",
+        "",
+        "05:57.210 --> 05:59.960",
+        "<i>Or… um…?</i>",
+        "",
+        "06:03.670 --> 06:05.510",
+        "<b></b>Message Now",
+        "Sora",
+        "I'm off to Lisbon",
+        "",
+        "06:04.300 --> 06:05.510",
+        "<i>To Lisbon!</i>",
+        "",
+        "06:14.440 --> 06:17.220",
+        "Looks like you two get along.",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("keeps identifiers, notes and the text of a cue that also draws, and drops what cannot be placed", () => {
+    const text = [
+      "WEBVTT",
+      "",
+      "Stray line before any cue",
+      "",
+      "NOTE converted from ASS",
+      "",
+      "intro",
+      "00:01.000 --> 00:02.000 line:90%",
+      "{m 0 0 l 1 1} is not a drawing",
+      "<b>m -10 -10 l 180 -10 l 180 70 l -10 70</b>",
+      "Sign text",
+      "",
+      "00:03.000 --> 4.000",
+      "Broken timing",
+      "",
+      "1:00:05.000 --> 1:00:06.000",
+      "Last",
+    ].join("\r\n");
+    expect(repairWebVtt(text)).toBe(
+      [
+        "WEBVTT",
+        "",
+        "NOTE converted from ASS",
+        "",
+        "intro",
+        "00:01.000 --> 00:02.000 line:90%",
+        "{m 0 0 l 1 1} is not a drawing",
+        "Sign text",
+        "",
+        "1:00:05.000 --> 1:00:06.000",
+        "Last",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("leaves alone what needs nothing, so repairing twice is repairing once", () => {
+    const clean = "WEBVTT\r\n\r\n00:01.000 --> 00:02.000\r\nHi\r\n";
+    expect(repairWebVtt(clean)).toBe(clean);
+    // A byte order mark before the header is still WebVTT.
+    expect(repairWebVtt(`\uFEFF${cut}`)).toBe(`\uFEFF${repairWebVtt(cut)}`);
+    expect(repairWebVtt("not a subtitle\n\nfoo")).toBe("not a subtitle\n\nfoo");
+    expect(repairWebVtt(repairWebVtt(cut))).toBe(repairWebVtt(cut));
+    // Aligned after repairing, as the copier does: the cues move, the repair holds.
+    expect(alignWebVtt(repairWebVtt(cut))).toContain(
+      "00:06:05.070 --> 00:06:06.910\n<b></b>Message Now\nSora\nI'm off to Lisbon",
+    );
+  });
+
+  describe.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)(
+    "with the real ffmpeg (opt-in: needs ffmpeg)",
+    () => {
+      /** How many cues ffmpeg writes to an .srt from this WebVTT, as H&M runs it. */
+      async function srtCues(vtt: string): Promise<number> {
+        let count = 0;
+        await withDir(async (dir) => {
+          await writeFile(join(dir, "in.vtt"), vtt);
+          const run = spawnSync("ffmpeg", [
+            ...["-hide_banner", "-loglevel", "error", "-i", join(dir, "in.vtt")],
+            ...["-c:s", "srt", "-f", "srt", "-y", join(dir, "out.srt")],
+          ]);
+          expect(run.status).toBe(0);
+          count = (await readFile(join(dir, "out.srt"), "utf8")).match(/ --> /g)?.length ?? 0;
+        });
+        return count;
+      }
+
+      it("stops at the stray block and loses every cue after it, unless repaired", async () => {
+        // The file as the site serves it: the three cues before the stray block, then nothing,
+        // and ffmpeg still exits with 0.
+        expect(await srtCues(cut)).toBe(3);
+        expect(await srtCues(repairWebVtt(cut))).toBe(4);
+      });
+    },
+  );
+});
+
 describe("MPEG-TS start", () => {
   it("is the earliest PTS of the segment, tables and later frames aside", () => {
     const segment = tsSegment(tsPacket(), tsPacket(133513), tsPacket(126000), tsPacket(137266));
@@ -326,6 +459,21 @@ describe("HlsCopier", () => {
       );
       // Audio and video segments are never read as subtitles.
       expect(await readFile(join(dir, "r1", "00002.aac"), "utf8")).toBe("aen2");
+    });
+  });
+
+  it("repairs the subtitle segments it copied, so that ffmpeg reads them to the end", async () => {
+    await withDir(async (dir) => {
+      const cdn = fakeCdn({
+        ...library,
+        "ses-0.vtt":
+          "WEBVTT\n\n00:01.000 --> 00:02.000\nA sign\n\n\nits second line\n\n00:03.000 --> 00:04.000\nNext\n",
+      });
+      const copier = new HlsCopier({ userAgent: "x", guard: allowAll, fetch: cdn.fetchImpl });
+      await copier.copy(source, dir, context(720));
+      expect(await readFile(join(dir, "r2", "00000.vtt"), "utf8")).toBe(
+        "WEBVTT\n\n00:01.000 --> 00:02.000\nA sign\nits second line\n\n00:03.000 --> 00:04.000\nNext\n",
+      );
     });
   });
 
