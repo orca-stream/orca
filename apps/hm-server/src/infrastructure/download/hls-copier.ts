@@ -133,6 +133,93 @@ export function alignWebVtt(text: string, streamStart?: number): string {
   return out.join("\n");
 }
 
+/** ASS's hard space, which converters leave in the text: ffmpeg writes it out as `\h`, visible. */
+const ASS_HARD_SPACES = /(?:\\h)+/g;
+/** A line that is only an ASS drawing (`m 0 0 l 100 0 100 100 0 100`): the box behind a sign. */
+const ASS_DRAWING = /^m(?:\s+-?\d+(?:\.\d+)?){2}(?:\s+(?:[mnlbspc]|-?\d+(?:\.\d+)?))*$/;
+const MARKUP = /<[^>]*>/g;
+/** Blocks ffmpeg skips without reading them as cues. */
+const NON_CUE_BLOCK = /^(?:NOTE|STYLE|REGION)(?:[ \t]|$)/;
+
+/** The index of a block's timing line (first or second, after an identifier); -1 when it has none. */
+function timingLine(block: string[]): number {
+  return block.slice(0, 2).findIndex((line) => line.includes("-->"));
+}
+
+function readableTiming(line: string): boolean {
+  const timing = CUE_TIMING.exec(line);
+  return (
+    timing !== null &&
+    webVttSeconds(timing[1] as string) !== undefined &&
+    webVttSeconds(timing[3] as string) !== undefined
+  );
+}
+
+/**
+ * A WebVTT file that ffmpeg reads to the end. ffmpeg (8.0 and 8.1) stops, without a word, at the
+ * first block that is not a cue and keeps only what came before it. Subtitles converted from ASS have
+ * blank lines inside a cue's text, which leave its last lines in a block of their own: a real episode
+ * kept 60 of its 254 Spanish cues, the last one six minutes in. Those lines go back into the cue they
+ * belong to (one with nothing before it is dropped), and a block whose timing cannot be read is
+ * dropped. ASS leftovers that would show as text go too: hard spaces (`\h`) become a space, and the
+ * drawings of a sign's box are removed, with the cue when nothing else is left in it.
+ *
+ * Text that needs none of this comes back as it was, so repairing twice changes nothing.
+ */
+export function repairWebVtt(text: string): string {
+  const lines = text.split(/\r?\n/);
+  if (!(lines[0] ?? "").replace(/^\uFEFF/, "").startsWith("WEBVTT")) return text;
+  // Blocks as ffmpeg reads them: lines up to an empty one. The first is the header.
+  const blocks: string[][] = [[]];
+  for (const line of lines) {
+    if (line === "") {
+      if ((blocks.at(-1) as string[]).length > 0) blocks.push([]);
+    } else {
+      (blocks.at(-1) as string[]).push(line);
+    }
+  }
+  if ((blocks.at(-1) as string[]).length === 0) blocks.pop();
+
+  let changed = false;
+  const out: string[][] = [blocks[0] as string[]];
+  /** The cue the lines of a stray block go back to: the last one kept. */
+  let cue: string[] | undefined;
+  for (const block of blocks.slice(1)) {
+    if (NON_CUE_BLOCK.test(block[0] as string)) {
+      out.push(block);
+      continue;
+    }
+    const timing = timingLine(block);
+    if (timing === -1) {
+      changed = true;
+      cue?.push(...block);
+      continue;
+    }
+    if (!readableTiming(block[timing] as string)) {
+      changed = true;
+      continue;
+    }
+    cue = [...block];
+    out.push(cue);
+  }
+
+  const cleaned = out.flatMap((block, i) => {
+    const timing = i === 0 ? -1 : timingLine(block);
+    if (timing === -1) return [block];
+    const head = block.slice(0, timing + 1);
+    const body = block.slice(timing + 1);
+    const kept = body
+      .filter((line) => !ASS_DRAWING.test(line.replace(MARKUP, "").trim()))
+      .map((line) => line.replace(ASS_HARD_SPACES, " "));
+    if (kept.length === body.length && kept.every((line, j) => line === body[j])) return [block];
+    changed = true;
+    // A cue that only drew a box has nothing left to show.
+    return body.length > 0 && kept.length === 0 ? [] : [[...head, ...kept]];
+  });
+  if (!changed) return text;
+  return `${cleaned.map((block) => block.join("\n")).join("\n\n")}\n`;
+}
+
 const TS_PACKET = 188;
 const TS_SYNC = 0x47;
 /** Enough of a segment to hold the first frames of every track, B-frames reordered included. */
@@ -424,7 +511,10 @@ export class HlsCopier {
     return entry;
   }
 
-  /** Every WebVTT segment rewritten onto the video's clock (see `alignWebVtt`); idempotent. */
+  /**
+   * Every WebVTT segment repaired so that ffmpeg reads all of it (see `repairWebVtt`) and rewritten
+   * onto the video's clock (see `alignWebVtt`); idempotent.
+   */
   private async alignSubtitles(playlists: LocalPlaylist[]): Promise<void> {
     if (!playlists.some((playlist) => playlist.subtitles)) return;
     const streamStart = await this.streamStart(playlists);
@@ -433,7 +523,7 @@ export class HlsCopier {
       for (const file of playlist.files) {
         if (extname(file.path) !== ".vtt") continue;
         const text = await readFile(file.path, "utf8");
-        const aligned = alignWebVtt(text, streamStart);
+        const aligned = alignWebVtt(repairWebVtt(text), streamStart);
         if (aligned !== text) await writeFile(file.path, aligned);
       }
     }
