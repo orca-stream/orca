@@ -163,6 +163,8 @@ describe("PlaywrightStreamDetector", () => {
           "user-agent": "UA/1",
           accept: "*/*",
           "sec-fetch-mode": "cors",
+          "x-playback": "t1",
+          "x-forwarded-for": "1.2.3.4",
         });
         context.page.emit("request", req);
         return Promise.resolve(null);
@@ -180,6 +182,7 @@ describe("PlaywrightStreamDetector", () => {
           Cookie: "sid=1",
           Origin: "https://site.test",
           "User-Agent": "UA/1",
+          "x-playback": "t1",
         },
       },
     ]);

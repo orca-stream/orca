@@ -7,6 +7,7 @@ import {
   type Candidate,
   type StreamKind,
 } from "./candidates.ts";
+import { forwardedHeaders } from "./headers.ts";
 import { Semaphore } from "./semaphore.ts";
 
 /** Structurally the same as hm-server's `DetectedStream`; declared here so there is no import cycle. */
@@ -166,21 +167,8 @@ export interface PlaywrightStreamDetectorOptions {
   launch?: () => Promise<BrowserLike>;
 }
 
-/** The only request headers a downloader needs to be let through; the rest is browser noise. */
 /** What the browser is told when a request is refused. */
 const BLOCKED_ERROR_CODE = "blockedbyclient";
-
-const FORWARDED_HEADERS = ["Referer", "Cookie", "Origin", "User-Agent"] as const;
-
-function forwardedHeaders(all: Record<string, string>): Record<string, string> {
-  const lower = new Map(Object.entries(all).map(([k, v]) => [k.toLowerCase(), v]));
-  const out: Record<string, string> = {};
-  for (const name of FORWARDED_HEADERS) {
-    const value = lower.get(name.toLowerCase());
-    if (value !== undefined) out[name] = value;
-  }
-  return out;
-}
 
 /** What Chromium says when it cannot make its sandbox: in a container, or run as root. */
 const NO_SANDBOX_POSSIBLE = /No usable sandbox|Running as root without --no-sandbox/i;

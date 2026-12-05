@@ -25,6 +25,7 @@ export {
   type RequestLike,
   type ResponseLike,
 } from "./detector.ts";
+export { forwardedHeaderName, forwardedHeaders } from "./headers.ts";
 export { Semaphore } from "./semaphore.ts";
 export {
   CONNECT_TIMEOUT_MS,
