@@ -518,6 +518,43 @@ describe("HlsCopier", () => {
     });
   });
 
+  it("sends the player's own token on every request, but no header that could steer one", async () => {
+    await withDir(async (dir) => {
+      const seen: Record<string, string>[] = [];
+      const cdn = fakeCdn(library);
+      // A CDN that answers 403 to every playlist, segment or key asked for without the token.
+      const fetchImpl = ((input: string | URL, init?: RequestInit) => {
+        const headers = init?.headers as Record<string, string>;
+        seen.push(headers);
+        return headers["x-playback"] === "t1"
+          ? cdn.fetchImpl(input, init)
+          : Promise.resolve(new Response("forbidden", { status: 403 }));
+      }) as typeof fetch;
+      const copier = new HlsCopier({ userAgent: "OrcaHM/test", guard: allowAll, fetch: fetchImpl });
+      await copier.copy(
+        {
+          ...source,
+          headers: {
+            ...source.headers,
+            "X-Playback": "t1",
+            "X-Forwarded-For": "1.2.3.4",
+            "X-Original-URL": "/admin",
+          },
+        },
+        dir,
+        context(720),
+      );
+      expect(seen.length).toBeGreaterThan(3);
+      for (const headers of seen) {
+        expect(headers).toEqual({
+          "user-agent": "OrcaHM/test",
+          referer: "https://player.example/",
+          "x-playback": "t1",
+        });
+      }
+    });
+  });
+
   it("fetches over several connections at once, never more than asked", async () => {
     await withDir(async (dir) => {
       const cdn = fakeCdn(library, { delayMs: 5 });

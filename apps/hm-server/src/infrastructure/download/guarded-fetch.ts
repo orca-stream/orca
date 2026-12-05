@@ -1,19 +1,22 @@
+import { forwardedHeaderName } from "@orca/stream-detector";
 import type { UrlGuard } from "../../application/ports.ts";
 import { PermanentError } from "../../domain/errors.ts";
 
 const MAX_REDIRECTS = 5;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
-/** The only headers a page may hand on: what a CDN checks, never anything that changes where we connect. */
-const PASS_THROUGH = new Set(["referer", "cookie", "origin", "user-agent"]);
 /** Sent only to the host that was asked for, never to wherever a redirect leads. */
 const HOST_BOUND = new Set(["cookie", "origin"]);
 
-/** The headers of a detected source worth sending on, lower-cased; the rest are dropped. */
+/**
+ * The headers of a detected source worth sending on, lower-cased; the rest are dropped. Only what a
+ * CDN checks (the page's Referer, Cookie, Origin, User-Agent and the player's own `X-…` token), never
+ * anything that changes where we connect or could steer the request.
+ */
 export function passThrough(headers: Record<string, string> | undefined): Record<string, string> {
   const clean: Record<string, string> = {};
   for (const [name, value] of Object.entries(headers ?? {})) {
-    const key = name.toLowerCase();
-    if (PASS_THROUGH.has(key) && !/[\r\n]/.test(value)) clean[key] = value;
+    const forwarded = forwardedHeaderName(name);
+    if (forwarded && !/[\r\n]/.test(value)) clean[forwarded.toLowerCase()] = value;
   }
   return clean;
 }
