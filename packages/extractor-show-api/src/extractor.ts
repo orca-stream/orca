@@ -347,21 +347,30 @@ export function createShowApiExtractor({ site, http }: ShowApiExtractorOptions):
         throw new ExtractorError("unsupported-url", `Not a player of ${site.name}: ${episodeUrl}`);
       }
       const { embeds } = await get(PlayerData, "/player", { postId }, options?.signal);
-      const wanted = site.languages;
-      // Dual audio comes as every track at once (`Latino - Inglés`): ranked by its best one.
-      const rank = (lang: string | undefined) => {
+      // The site has changed how it writes a language before (`Latino`, then `latino`), so case
+      // does not count. Dual audio comes as every track at once (`Latino - Inglés`,
+      // `latino/inglés`): ranked by its best one.
+      const tracksOf = (label: string | undefined) =>
+        (label ?? "")
+          .split(/\s+-\s+|\//)
+          .map((track) => track.trim().toLowerCase())
+          .filter(Boolean);
+      const wanted = site.languages?.map((language) => language.trim().toLowerCase());
+      const rank = (label: string | undefined) => {
         if (!wanted) return 0;
-        const tracks = (lang ?? "").split(" - ").map((track) => track.trim());
-        const ranks = tracks.map((track) => wanted.indexOf(track)).filter((i) => i >= 0);
+        const ranks = tracksOf(label)
+          .map((track) => wanted.indexOf(track))
+          .filter((i) => i >= 0);
         return ranks.length > 0 ? Math.min(...ranks) : -1;
       };
       const seen = new Set<string>();
       return embeds
         .flatMap((embed) => {
           const player = parseUrl(embed.url);
-          if (!player || seen.has(player.href) || rank(embed.lang) < 0) return [];
+          const playerRank = rank(embed.language ?? embed.lang);
+          if (!player || seen.has(player.href) || playerRank < 0) return [];
           seen.add(player.href);
-          return [{ player, rank: rank(embed.lang) }];
+          return [{ player, rank: playerRank }];
         })
         .sort((a, b) => a.rank - b.rank)
         .map(({ player }) => ({ url: player.href, referer }));

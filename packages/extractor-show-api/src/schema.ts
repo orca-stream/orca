@@ -39,5 +39,7 @@ export const EpisodeListData = z.object({
 export type EpisodeListData = z.infer<typeof EpisodeListData>;
 
 export const PlayerData = z.object({
-  embeds: z.array(z.object({ url: z.string(), lang: text, server: text, quality: text })),
+  embeds: z.array(
+    z.object({ url: z.string(), lang: text, language: text, server: text, quality: text }),
+  ),
 });

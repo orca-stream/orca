@@ -24,8 +24,9 @@ export const ShowApiSite = SiteBase.extend({
     .transform((url) => url.replace(/\/+$/, ""))
     .optional(),
   /**
-   * The audio languages to keep, as the site names them (`Latino`), best first. A dual audio player
-   * (`Latino - Inglés`) counts as any of its tracks. Absent: every player, in the site's order.
+   * The audio languages to keep, as the site names them (`Latino`, in any case), best first. A dual
+   * audio player (`Latino - Inglés`, `latino/inglés`) counts as any of its tracks. Absent: every
+   * player, in the site's order.
    */
   languages: z.array(z.string().min(1)).min(1).optional(),
 });

@@ -275,6 +275,25 @@ describe("show API extractor: the players", () => {
     expect(await latino.resolveMirrors!(`${API}/player?postId=4`)).toHaveLength(2);
   });
 
+  it("matches a language whatever its case, with either way of writing dual audio", async () => {
+    const { http } = fakeApi({
+      [`${API}/player?postId=6`]: ok({
+        embeds: [
+          { url: `${ORIGIN}/player.php?t=d&server=sub`, lang: "subtitulado" },
+          { url: `${ORIGIN}/player.php?t=e&server=one`, lang: "latino", language: "Latino" },
+          { url: `${ORIGIN}/player.php?t=f&server=dual`, lang: "latino/inglés" },
+          { url: `${ORIGIN}/player.php?t=g&server=two`, lang: "latino - inglés" },
+        ],
+      }),
+    });
+    const latino = createShowApiExtractor({ site: parseSite({ languages: ["Latino"] }), http });
+    expect((await latino.resolveMirrors!(`${API}/player?postId=6`)).map((m) => m.url)).toEqual([
+      `${ORIGIN}/player.php?t=e&server=one`,
+      `${ORIGIN}/player.php?t=f&server=dual`,
+      `${ORIGIN}/player.php?t=g&server=two`,
+    ]);
+  });
+
   it("reads players only from its own API", async () => {
     const extractor = createShowApiExtractor({ site, http: fakeApi({}).http });
     await expect(
