@@ -149,7 +149,11 @@ describe("Scheduler", () => {
 
   it("wakes the queue when it queued something, and not when it did not", async () => {
     let notified = 0;
-    h.deps.queue = { notify: () => void notified++ };
+    h.deps.queue = {
+      notify: () => {
+        notified++;
+      },
+    };
     const scheduler = new Scheduler(h.deps);
     await scheduler.tick();
     expect(notified).toBe(0);

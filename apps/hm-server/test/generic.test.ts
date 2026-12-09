@@ -74,7 +74,12 @@ describe("PlaywrightDetectorAdapter", () => {
   const abort = { signal: new AbortController().signal };
   const adapter = (detect: () => Promise<unknown>) => {
     let disposed = 0;
-    const inner = { detect, dispose: async () => void disposed++ };
+    const inner = {
+      detect,
+      dispose: async () => {
+        disposed++;
+      },
+    };
     return { adapter: new PlaywrightDetectorAdapter(inner as never), disposed: () => disposed };
   };
 

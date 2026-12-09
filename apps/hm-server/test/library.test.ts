@@ -366,7 +366,6 @@ describe("FsLibraryWriter", () => {
 
   it("discards the other container and the subtitle files of a staged episode, and only its own", async () => {
     const episode = anEpisode({ id: "e9" });
-    const other = anEpisode({ id: "e10" });
     const staging = join(root, ".hm-staging");
     await mkdir(staging, { recursive: true });
     for (const name of ["e9.mkv", "e9.mp4", "e9.mp4.part", "e9.mkv.sub0.srt", "e10.mkv"]) {
@@ -374,7 +373,6 @@ describe("FsLibraryWriter", () => {
     }
     await writer.discardStaged(episode);
     expect(await readdir(staging)).toEqual(["e10.mkv"]);
-    void other;
   });
 
   it("renames a show's own episodes, leaving behind a companion it is not allowed to move", async () => {
