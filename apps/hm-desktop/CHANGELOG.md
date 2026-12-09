@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.8.0](https://github.com/orca-stream/orca/compare/orca-hm-v0.7.0...orca-hm-v0.8.0) (2026-12-09)
+
+
+### ✨ Features
+
+* **hm:** fetch ffmpeg on Macs with Apple Silicon ([1fbde7f](https://github.com/orca-stream/orca/commit/1fbde7f5f2b3b9c82a5d139e4fa2ac6d4b6fc5f0))
+* **hm:** make home a dashboard, with an always visible dock and the new episodes found ([65a71e6](https://github.com/orca-stream/orca/commit/65a71e6a8465d65f515fa3adb460c87c5fef430f))
+* **hm:** run the desktop app on Macs with Apple Silicon ([3b8d3fa](https://github.com/orca-stream/orca/commit/3b8d3faed79ad99264eca59afe84453fa095f426))
+* **hm:** tell which site and player host a download came from ([9bc32d5](https://github.com/orca-stream/orca/commit/9bc32d57e7776a62771235ffdb946762df65037d))
+
+
+### 🐛 Bug Fixes
+
+* **deps:** bump the npm group across 1 directory with 22 updates ([281bcf2](https://github.com/orca-stream/orca/commit/281bcf2c9661d7cb1bb3599d24e9ca484ccceffa))
+* **hm:** keep every subtitle line when a WebVTT cue is split by a blank line ([34bd251](https://github.com/orca-stream/orca/commit/34bd251205c54db096644a7e712f9f6c1214a81b))
+* **hm:** let the macOS app find its helpers on launch ([071da10](https://github.com/orca-stream/orca/commit/071da10c64b70814f4fde585f07e3bd114325aa7))
+* **hm:** match a player's language whatever its case or way of writing dual audio ([19e8816](https://github.com/orca-stream/orca/commit/19e8816c185610e2b865efba9e3f560baf6e0143))
+* **hm:** open a series from its cover on the home tile, bringing the hovered one to the front ([83e7a59](https://github.com/orca-stream/orca/commit/83e7a5907fa83c7d12c99c07c90c593b270db5e4))
+* **hm:** send a player's own X- header on with the stream it played ([8582c36](https://github.com/orca-stream/orca/commit/8582c368c7535fa1e83f43dba98897d8f854aa1f))
+* **hm:** stop the macOS app dying on launch from macOS 26 on ([2ad0382](https://github.com/orca-stream/orca/commit/2ad038233e6b806c851835b9b9686156ab9b53f4))
+
 ## [0.7.0](https://github.com/orca-stream/orca/compare/orca-hm-v0.6.0...orca-hm-v0.7.0) (2026-11-11)
 
 
