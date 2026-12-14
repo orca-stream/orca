@@ -13,7 +13,7 @@
     "test": "vp test run"
   },
   "dependencies": {
-    "playwright": "1.65.2"
+    "playwright": "1.66.0"
   },
   "devDependencies": {
     "@types/node": "catalog:",

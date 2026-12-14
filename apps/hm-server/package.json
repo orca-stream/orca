@@ -26,8 +26,8 @@
     "better-sqlite3": "catalog:",
     "drizzle-orm": "catalog:",
     "hono": "catalog:",
-    "node-html-parser": "9.0.12",
-    "playwright": "1.65.2",
+    "node-html-parser": "9.0.20",
+    "playwright": "1.66.0",
     "undici": "8.14.1",
     "zod": "catalog:"
   },
