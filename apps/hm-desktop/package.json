@@ -20,16 +20,16 @@
     "dist:mac": "pnpm build && pnpm stage:server && electron-builder --mac dmg --arm64 --publish never"
   },
   "devDependencies": {
-    "@hugeicons/core-free-icons": "^4.4.0",
+    "@hugeicons/core-free-icons": "^4.5.0",
     "@orca/hm-contract": "workspace:*",
     "@types/node": "catalog:",
     "dbus-native": "0.16.3",
-    "electron": "45.6.1",
+    "electron": "45.8.2",
     "electron-builder": "26.18.0",
     "electron-updater": "6.8.11",
-    "typescript": "~7.0.2",
+    "typescript": "~7.1.2",
     "vite-plus": "catalog:",
-    "x11": "4.4.0"
+    "x11": "4.4.1"
   },
   "desktopName": "orca-hm.desktop"
 }
